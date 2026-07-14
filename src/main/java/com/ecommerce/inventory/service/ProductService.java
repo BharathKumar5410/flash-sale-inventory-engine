@@ -1,5 +1,0 @@
-package com.ecommerce.inventory.service;
-
-public class ProductService {
-
-}
