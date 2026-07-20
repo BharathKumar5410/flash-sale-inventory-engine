@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class OrderResponse {
+    private Long orderId;
     private String status;
     private String message;
 }

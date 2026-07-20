@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <!-- Spring Boot defaults -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- Disable Logback internal status messages -->
+    <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+
+    <!-- ===================================================== -->
+    <!-- Console -->
+    <!-- ===================================================== -->
+
+    <appender name="CONSOLE"
+              class="ch.qos.logback.core.ConsoleAppender">
+
+        <encoder>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>${CONSOLE_LOG_CHARSET}</charset>
+        </encoder>
+
+    </appender>
+
+    <!-- ===================================================== -->
+    <!-- Console File (Everything printed to console) -->
+    <!-- ===================================================== -->
+
+    <appender name="CONSOLE_FILE"
+              class="ch.qos.logback.core.rolling.RollingFileAppender">
+
+        <file>logs/console.log</file>
+
+        <encoder>
+            <pattern>${FILE_LOG_PATTERN}</pattern>
+            <charset>${FILE_LOG_CHARSET}</charset>
+        </encoder>
+
+        <rollingPolicy
+                class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+
+            <fileNamePattern>
+                logs/archived/console-%d{yyyy-MM-dd}-%i.log.gz
+            </fileNamePattern>
+
+            <maxFileSize>20MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+
+        </rollingPolicy>
+
+    </appender>
+
+    <!-- ===================================================== -->
+    <!-- Development Profile -->
+    <!-- ===================================================== -->
+
+    <springProfile name="dev">
+
+        <appender name="DEV_FILE"
+                  class="ch.qos.logback.core.rolling.RollingFileAppender">
+
+            <file>logs/dev.log</file>
+
+            <encoder>
+                <pattern>${FILE_LOG_PATTERN}</pattern>
+                <charset>${FILE_LOG_CHARSET}</charset>
+            </encoder>
+
+            <rollingPolicy
+                    class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+
+                <fileNamePattern>
+                    logs/archived/dev-%d{yyyy-MM-dd}-%i.log.gz
+                </fileNamePattern>
+
+                <maxFileSize>20MB</maxFileSize>
+                <maxHistory>7</maxHistory>
+                <totalSizeCap>500MB</totalSizeCap>
+
+            </rollingPolicy>
+
+        </appender>
+
+        <!-- Application logs -->
+        <logger name="com.ecommerce.inventory"
+                additivity="false">
+
+            <appender-ref ref="DEV_FILE"/>
+
+        </logger>
+
+        <!-- Hibernate SQL logs -->
+        <logger name="org.hibernate.SQL"
+                additivity="false">
+
+            <appender-ref ref="DEV_FILE"/>
+
+        </logger>
+
+        <!-- Hibernate bind logs -->
+        <logger name="org.hibernate.orm.jdbc.bind"
+                additivity="false">
+
+            <appender-ref ref="DEV_FILE"/>
+
+        </logger>
+
+        <!-- Console -->
+        <root level="INFO">
+
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="CONSOLE_FILE"/>
+
+        </root>
+
+    </springProfile>
+
+    <!-- ===================================================== -->
+    <!-- Benchmark Profile -->
+    <!-- ===================================================== -->
+
+    <springProfile name="benchmark">
+
+        <appender name="BENCHMARK_FILE"
+                  class="ch.qos.logback.core.rolling.RollingFileAppender">
+
+            <file>logs/benchmark.log</file>
+
+            <encoder>
+                <pattern>${FILE_LOG_PATTERN}</pattern>
+                <charset>${FILE_LOG_CHARSET}</charset>
+            </encoder>
+
+            <rollingPolicy
+                    class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+
+                <fileNamePattern>
+                    logs/archived/benchmark-%d{yyyy-MM-dd}-%i.log.gz
+                </fileNamePattern>
+
+                <maxFileSize>20MB</maxFileSize>
+                <maxHistory>7</maxHistory>
+                <totalSizeCap>500MB</totalSizeCap>
+
+            </rollingPolicy>
+
+        </appender>
+
+        <!-- InventoryApplication startup logs -->
+        <logger name="com.ecommerce.inventory.InventoryApplication"
+                additivity="false">
+
+            <appender-ref ref="BENCHMARK_FILE"/>
+
+        </logger>
+
+        <!-- Application WARN/ERROR logs -->
+        <logger name="com.ecommerce.inventory"
+                additivity="false">
+
+            <appender-ref ref="BENCHMARK_FILE"/>
+
+        </logger>
+
+        <!-- Console -->
+        <root level="INFO">
+
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="CONSOLE_FILE"/>
+
+        </root>
+
+    </springProfile>
+
+</configuration>

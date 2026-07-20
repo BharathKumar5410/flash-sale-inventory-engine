@@ -10,7 +10,7 @@ target/
 Thumbs.db
 
 # Log files
-*.log
+logs/
 
 # Environment files
 .env

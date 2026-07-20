@@ -29,4 +29,10 @@ public class RedisInventoryService {
                 String.valueOf(quantity)
         );
     }
+
+    // Method to roll back stock in case of a database failure
+    public void revertStock(Long productId, Integer quantity) {
+        String key = "product:stock:" + productId;
+        stringRedisTemplate.opsForValue().increment(key, quantity);
+    }
 }

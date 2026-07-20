@@ -1,10 +1,26 @@
 # Flash Sale Inventory Engine
 
-A high-concurrency backend application built with **Spring Boot** that simulates inventory management for an e-commerce flash sale system.
+A high-performance backend application built with **Spring Boot** that simulates an enterprise-scale e-commerce flash sale system. The project demonstrates how modern distributed architectures process thousands of concurrent purchase requests while preventing overselling and maintaining inventory consistency.
 
-The project is developed in three phases to demonstrate how a traditional database-driven architecture evolves into a scalable distributed system capable of handling extreme traffic spikes.
+The application progressively evolves from a traditional database-driven approach into an event-driven architecture using **Redis**, **RabbitMQ**, and **PostgreSQL**.
 
-> **Current Status:** ✅ Phase 1 Complete
+> **Current Status:** ✅ Phase 3 Complete
+
+---
+
+# Project Objective
+
+Build a highly concurrent inventory engine by progressively improving the architecture.
+
+- ✅ Phase 1 — PostgreSQL Transactional Processing
+- ✅ Phase 2 — Redis Atomic Inventory Reservation
+- ✅ Phase 3 — RabbitMQ Asynchronous Order Processing
+
+Final architecture:
+
+- Redis for atomic inventory reservation
+- RabbitMQ for asynchronous order processing
+- PostgreSQL for persistent storage
 
 ---
 
@@ -12,49 +28,331 @@ The project is developed in three phases to demonstrate how a traditional databa
 
 | Technology | Version |
 |------------|---------|
-| Java | 21 |
-| Spring Boot | 3.4.0 |
-| Spring Data JPA | 3.4.0 |
+| Java | 21+ |
+| Spring Boot | 3.4.x |
+| Spring Data JPA | 3.4.x |
+| Spring Data Redis | 3.4.x |
+| Spring AMQP | 3.4.x |
 | PostgreSQL | 17 |
+| Redis | Latest |
+| RabbitMQ | 3.13 Management |
 | Docker & Docker Compose | Latest |
 | Maven | 3.9+ |
 
 ---
 
-# Phase 1 Overview
+# Features
 
-Phase 1 establishes the core backend foundation using PostgreSQL as the only data store.
+## Phase 1
 
-Every order directly reads and updates inventory inside PostgreSQL using standard Spring Boot transactions.
-
-This provides a functional implementation while intentionally exposing the limitations of a synchronous database-centric architecture under heavy concurrent traffic.
+- Product Management API
+- Standard Order API
+- PostgreSQL Inventory
+- Transactional Processing
 
 ---
 
-# Architecture (Phase 1)
+## Phase 2
+
+- Redis Integration
+- Atomic Lua Script
+- In-Memory Inventory Reservation
+- Thread-safe Flash Sale Reservation
+
+---
+
+## Phase 3
+
+- RabbitMQ Integration
+- Event-driven Architecture
+- Asynchronous Order Processing
+- Order Status Tracking
+- Retry Mechanism
+- Dead Letter Queue (DLQ)
+- Saga Compensation
+- Idempotent Message Processing
+- Database Consistency Validation
+- Failure Recovery
+
+---
+
+# Final Architecture
 
 ```text
-                 Client
-                    │
-                    ▼
-        Spring Boot REST API
-                    │
-                    ▼
-              PostgreSQL
+                Client
+                   │
+                   ▼
+          Spring Boot API
+                   │
+                   ▼
+        Redis (Lua Script)
+      Atomic Stock Reservation
+                   │
+      Stock Successfully Reserved
+                   │
+                   ▼
+      Create PENDING Order (DB)
+                   │
+                   ▼
+             RabbitMQ Queue
+                   │
+        Immediate Response Sent
+                   │
+                   ▼
+         Client Receives RESERVED
+
+──────────────────────────────────────────
+
+        RabbitMQ Consumer
+
+               │
+               ▼
+
+      Process Database Order
+
+               │
+               ▼
+
+     Update PostgreSQL Inventory
+
+               │
+               ▼
+
+      PENDING → SUCCESS
 ```
 
 ---
 
-# Features (Phase 1)
+# Why This Architecture?
 
-- Product Management API
-- Standard Order Placement API
-- PostgreSQL Inventory Persistence
-- Transactional Order Processing
-- Layered Spring Boot Architecture
-- Dockerized PostgreSQL Environment
-- RESTful API Design
-- Baseline Load Testing using Apache JMeter
+Traditional applications directly update the database for every purchase request.
+
+During flash sales this results in:
+
+- Database contention
+- Row locking
+- High latency
+- Reduced throughput
+
+This project separates responsibilities across multiple components.
+
+### Redis
+
+- Inventory reservation
+- Atomic stock decrement
+- Ultra-low latency
+
+### RabbitMQ
+
+- Background order processing
+- Request buffering
+- Retry support
+- Decoupled architecture
+
+### PostgreSQL
+
+- Persistent storage
+- Order history
+- Inventory persistence
+
+---
+
+# Request Flow
+
+## Standard Order API
+
+```text
+Client
+
+↓
+
+Spring Boot
+
+↓
+
+PostgreSQL
+
+↓
+
+SUCCESS
+```
+
+---
+
+## Flash Sale API
+
+```text
+Client
+
+↓
+
+Spring Boot
+
+↓
+
+Redis Lua Script
+
+↓
+
+Stock Reserved?
+
+↓
+
+YES
+
+↓
+
+Create PENDING Order
+
+↓
+
+Publish RabbitMQ Event
+
+↓
+
+Return RESERVED
+
+↓
+
+RabbitMQ Consumer
+
+↓
+
+Update PostgreSQL
+
+↓
+
+SUCCESS
+```
+
+---
+
+# Reliability Features
+
+## Atomic Inventory Reservation
+
+Redis Lua Script performs:
+
+- Stock validation
+- Stock reservation
+- Result return
+
+as one atomic operation, preventing race conditions.
+
+---
+
+## Retry Mechanism
+
+RabbitMQ automatically retries failed message processing.
+
+Current configuration:
+
+- Initial retry delay: 2 seconds
+- Maximum retries: 3
+
+---
+
+## Dead Letter Queue (DLQ)
+
+Messages that fail all retry attempts are automatically routed to the Dead Letter Queue.
+
+```text
+Main Queue
+
+↓
+
+Retry
+
+↓
+
+Retry
+
+↓
+
+Retry
+
+↓
+
+Dead Letter Queue
+```
+
+---
+
+## Saga Compensation
+
+If message processing ultimately fails:
+
+- Order status becomes **FAILED**
+- Reserved Redis stock is restored
+- Failure is logged for investigation
+
+---
+
+## Idempotent Processing
+
+Duplicate RabbitMQ deliveries are safely ignored.
+
+Orders already marked:
+
+- SUCCESS
+- FAILED
+
+will never be processed twice.
+
+---
+
+## Defensive Database Validation
+
+Before updating inventory:
+
+- Product existence validated
+- Available database stock verified
+- Negative inventory prevented
+
+---
+
+## Failure Handling
+
+The application has been tested under infrastructure failures.
+
+### PostgreSQL Failure
+
+- Redis reservation is immediately reverted if the database operation fails before publishing the RabbitMQ message.
+- Prevents Redis/PostgreSQL inconsistency.
+
+### RabbitMQ Failure
+
+- Failed publishes restore Redis stock and return an error response.
+- Consumer failures trigger retries.
+- After retry exhaustion, DLQ compensation restores Redis inventory.
+
+### Redis Failure
+
+- Requests fail immediately.
+- No inventory reservation occurs.
+- PostgreSQL remains unchanged.
+
+---
+
+# Logging
+
+The project uses profile-specific logging.
+
+### Development Profile
+
+- `logs/dev.log`
+- SQL logging enabled
+- Hibernate bind parameter logging enabled
+
+### Benchmark Profile
+
+- `logs/benchmark.log`
+- SQL logging disabled
+- Optimized for load testing
+
+### Console Logs
+
+Separate rolling log files capture console output for each profile.
 
 ---
 
@@ -65,6 +363,7 @@ src
 └── main
     ├── java
     │   └── com.ecommerce.inventory
+    │       ├── config
     │       ├── controller
     │       ├── dto
     │       ├── model
@@ -73,14 +372,19 @@ src
     │       └── InventoryApplication.java
     │
     └── resources
-        └── application.properties
+        ├── application.properties
+        ├── application-dev.properties
+        ├── application-benchmark.properties
+        ├── logback-spring.xml
+        └── scripts
+            └── stock_decrement.lua
 ```
 
 ---
 
 # Prerequisites
 
-Install the following software before running the project.
+Install:
 
 - Java 21+
 - Maven 3.9+
@@ -95,11 +399,9 @@ git clone <repository-url>
 cd inventory-engine
 ```
 
-Replace `<repository-url>` after publishing the repository to GitHub.
-
 ---
 
-# Start PostgreSQL
+# Start Infrastructure
 
 ```bash
 docker compose up -d
@@ -111,34 +413,26 @@ Verify:
 docker ps
 ```
 
+Running containers:
+
+- PostgreSQL
+- Redis
+- RabbitMQ
+
 ---
 
-# Run the Application
+# Run Application
+
+Development
 
 ```bash
 mvn spring-boot:run
 ```
 
-Application URL
-
-```
-http://localhost:8080
-```
-
----
-
-# Stop the Application
-
-Stop Spring Boot
-
-```
-Ctrl + C
-```
-
-Stop PostgreSQL
+Benchmark
 
 ```bash
-docker compose down
+mvn spring-boot:run "-Dspring-boot.run.profiles=benchmark"
 ```
 
 ---
@@ -146,58 +440,66 @@ docker compose down
 # Service Ports
 
 | Service | Port |
-|---------|------|
+|----------|------|
 | Spring Boot | 8080 |
 | PostgreSQL | 5432 |
+| Redis | 6379 |
+| RabbitMQ | 5672 |
+| RabbitMQ Management | 15672 |
+
+RabbitMQ Dashboard
+
+```
+http://localhost:15672
+```
+
+Default credentials
+
+```
+guest
+guest
+```
 
 ---
 
-# Database Configuration
+# APIs
 
-| Property | Value |
-|----------|-------|
-| Host | localhost |
-| Port | 5432 |
-| Database | inventory_db |
-| Username | user |
-| Password | password |
+## Seed Product
 
----
-
-# REST APIs
-
-## Create Product
-
-Creates a new product in the inventory.
-
-### Endpoint
-
-```http
+```
 POST /api/v1/admin/products
 ```
 
-### Request
+Stores inventory in:
 
-```json
-{
-  "name": "Reebok Shoes",
-  "stockCount": 1000
-}
-```
+- PostgreSQL
+- Redis
 
 ---
 
-## Place Standard Order
+## Standard Order
 
-Creates an order using PostgreSQL inventory.
-
-### Endpoint
-
-```http
+```
 POST /api/v1/orders/standard
 ```
 
-### Request
+Uses transactional PostgreSQL processing.
+
+---
+
+## Flash Sale Order
+
+```
+POST /api/v1/orders/flash-sale
+```
+
+Uses:
+
+- Redis
+- RabbitMQ
+- PostgreSQL
+
+Example
 
 ```json
 {
@@ -207,57 +509,74 @@ POST /api/v1/orders/standard
 }
 ```
 
+Success
+
+```json
+{
+  "orderId": 123,
+  "status": "RESERVED",
+  "message": "Stock successfully reserved"
+}
+```
+
+Out of Stock
+
+```json
+{
+  "status": "FAILED",
+  "message": "Out of stock"
+}
+```
+
 ---
 
-# Testing
+## Get Order Status
 
-The application can be tested using:
+```
+GET /api/v1/orders/{orderId}
+```
 
-- Postman
-- Apache JMeter
+Possible statuses
 
-Typical workflow:
-
-1. Start PostgreSQL.
-2. Run the Spring Boot application.
-3. Create a product.
-4. Place orders.
-5. Verify product stock and order records in PostgreSQL.
+- PENDING
+- SUCCESS
+- FAILED
 
 ---
 
 # Load Testing
 
-Apache JMeter is used to simulate concurrent users placing orders simultaneously.
+Load testing performed using **Apache JMeter**.
 
-The Phase 1 implementation intentionally demonstrates the limitations of relying solely on PostgreSQL for inventory management under high concurrency.
+Scenarios covered:
 
-Observed behavior during stress testing:
+- High concurrency
+- Flash sale simulation
+- Race condition prevention
+- PostgreSQL failure
+- Redis failure
+- RabbitMQ failure
+- Retry mechanism validation
+- Dead Letter Queue validation
+- Saga compensation validation
 
-- Database contention increases.
-- Inventory updates become inconsistent due to concurrent read-modify-write operations.
-- Lost Update problems occur.
-- System throughput decreases as concurrency increases.
-
-These observations motivate the architectural improvements introduced in Phase 2.
+Benchmark profile disables SQL logging to maximize throughput.
 
 ---
 
 # Build
 
-Create the executable JAR.
-
 ```bash
 mvn clean package
 ```
 
-Generated artifact:
+Generated artifact
 
 ```
 target/inventory-engine-0.0.1-SNAPSHOT.jar
 ```
 
-Run:
+Run
 
 ```bash
 java -jar target/inventory-engine-0.0.1-SNAPSHOT.jar
@@ -265,81 +584,33 @@ java -jar target/inventory-engine-0.0.1-SNAPSHOT.jar
 
 ---
 
-# Current Limitations (Phase 1)
-
-- Inventory updates rely entirely on PostgreSQL transactions.
-- Concurrent requests may cause Lost Update problems during stock deduction.
-- PostgreSQL becomes the primary bottleneck under heavy traffic.
-- Inventory reservation is synchronous and database-dependent.
-- No in-memory inventory management.
-- No atomic stock reservation.
-- No asynchronous order processing.
-
----
-
-# Project Roadmap
-
-## ✅ Phase 1 — Core Foundation
-
-- Spring Boot Project Setup
-- PostgreSQL Integration
-- Dockerized PostgreSQL
-- Product Management API
-- Standard Order Placement API
-- Transactional Inventory Updates
-- Baseline Load Testing
-
----
-
-## ⏳ Phase 2 — Redis Shield & Concurrency Control
-
-Introduce Redis as the first point of contact for inventory operations.
-
-Goals:
-
-- Redis Integration
-- RedisTemplate Configuration
-- Atomic Lua Script
-- In-Memory Inventory Reservation
-- Redis-backed Order API
-- Synchronize Product Inventory between PostgreSQL and Redis
-
-Expected Outcome:
-
-- Eliminate Lost Update problems.
-- Prevent overselling.
-- Significantly reduce response time.
-- Protect PostgreSQL from high request volumes.
-
----
-
-## ⏳ Phase 3 — Asynchronous Queue
-
-Introduce RabbitMQ to decouple inventory reservation from database persistence.
-
-Goals:
-
-- RabbitMQ Integration
-- OrderPlacedEvent Publishing
-- Background Order Processing
-- Asynchronous PostgreSQL Updates
-- Order Status Tracking API
-
-Expected Outcome:
-
-- Lightning-fast API responses.
-- Reliable asynchronous database writes.
-- Enterprise-grade event-driven architecture.
-
----
-
 # Architectural Evolution
 
 | Phase | Primary Bottleneck | Solution |
-|---------|--------------------|----------|
-| Phase 1 | PostgreSQL row-level contention | Baseline synchronous processing |
-| Phase 2 | High-frequency inventory updates | Redis + Atomic Lua Scripts |
-| Phase 3 | Database write latency | RabbitMQ + Asynchronous Processing |
+|--------|--------------------|----------|
+| Phase 1 | Database row contention | Transactional Processing |
+| Phase 2 | High-frequency inventory updates | Redis + Atomic Lua Script |
+| Phase 3 | Database write latency | RabbitMQ + Event-driven Processing |
+
+---
+
+# Future Enhancements
+
+- Transactional Outbox Pattern
+- Kafka-based Event Streaming
+- Distributed Redis Cluster
+- Kubernetes Deployment
+- Prometheus & Grafana Monitoring
+- OpenTelemetry Distributed Tracing
+- API Authentication & Authorization
+- Horizontal Scaling
+- Circuit Breakers (Resilience4j)
+
+---
+
+# License
+
+Developed for learning, experimentation, and portfolio purposes.
 
 ---
 

@@ -19,6 +19,17 @@ services:
     volumes:
       - redisdata:/data
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: inventory_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+
+
 volumes:
   pgdata:
   redisdata:
