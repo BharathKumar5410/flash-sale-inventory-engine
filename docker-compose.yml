@@ -12,7 +12,7 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   redis:
-    image: redis:latest
+    image: redis:8.10
     container_name: inventory_redis
     ports:
       - "6379:6379"
@@ -20,7 +20,7 @@ services:
       - redisdata:/data
 
   rabbitmq:
-    image: rabbitmq:3.13-management-alpine
+    image: rabbitmq:3.13-management
     container_name: inventory_rabbitmq
     ports:
       - "5672:5672"
